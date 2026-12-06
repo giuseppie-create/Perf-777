@@ -1,4 +1,4 @@
-/* Perf 777 — Service Worker (v84)
+/* Perf 777 — Service Worker (v93)
    - Page (index.html): NETWORK-FIRST with a 3 s timeout, then cache.
      With internet you always get the latest version on the first open;
      offline (or slow network) the cached copy is served immediately after the timeout.
@@ -6,7 +6,7 @@
    - All network fetches bypass the browser HTTP cache (GitHub Pages caches 10 min),
      so a new release is picked up straight away.
 */
-const CACHE = 'perf777-v92';
+const CACHE = 'perf777-v93';
 const PAGE  = '/Perf-777/';          /* GitHub Pages base path */
 const URLS  = [PAGE, PAGE + 'index.html'];
 const LIBS  = [PAGE + 'pdf.min.js', PAGE + 'pdf.worker.min.js'];

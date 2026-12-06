@@ -468,7 +468,7 @@ select:focus{border-color:var(--amber)}
     </div>
     <span id="netDot" title="Network" style="width:9px;height:9px;border-radius:50%;background:var(--green);display:inline-block"></span>
     <span class="sub" id="ts">—</span>
-    <span class="sub" style="color:var(--green)">v92</span>
+    <span class="sub" style="color:var(--green)">v93</span>
   </div>
 </header>
 <div class="tabs">
@@ -554,7 +554,7 @@ select:focus{border-color:var(--amber)}
     <div id="ga200out"></div>
   </div>
 </div>
-<div class="foot">Perf 777 v92 &#183; 300ER/ERSF + 200LR + 777F &#183; offline iPad</div>
+<div class="foot">Perf 777 v93 &#183; 300ER/ERSF + 200LR + 777F &#183; offline iPad</div>
 </div>
 
 <!-- ===== LANDING MODULE ===== -->
@@ -3381,6 +3381,7 @@ compute();
     IDS.forEach(function(id){ var el=document.getElementById(id); if(!el) return; st[id]=el.tagName==='SELECT'?el.value:(el.value||''); });
     if(window.__engineCells){ var ec={}; Object.keys(window.__engineCells).forEach(function(r){ var v=window.__engineCells[r]; if(typeof v==='number'||(v&&typeof v==='object'&&'__str' in v)) ec[r]=v; }); st.__ec=ec; }
     st.__ac=window.__acVariant||window.__currentAcType||'300ER'; st.__lVrefxAb=window.__lVrefxAb||''; st.__dfHoldFlap=window.__dfHoldFlap||'';
+    var _at=document.querySelector('.tab.active'); if(_at) st.__tab=_at.getAttribute('data-mod')||'';   /* v93: remember the open page */
     try{ localStorage.setItem(KEY,JSON.stringify(st)); }catch(e){}
   };
   window.__persistRestore=function(){
@@ -3399,9 +3400,18 @@ compute();
     if(st.__dfHoldFlap) window.__dfHoldFlap=st.__dfHoldFlap;
     if(st.__ac&&window.setAcType) setAcType(st.__ac);
     window.__inRestore=false;
+    /* v93: reopen on the page that was open */
+    if(st.__tab){ var _tb=document.querySelector('.tab[data-mod="'+st.__tab+'"]'); if(_tb&&!_tb.classList.contains('active')) _tb.click(); }
     return st;
   };
   document.addEventListener('change',function(e){ var t=e.target; if(t&&(t.tagName==='INPUT'||t.tagName==='SELECT')) window.__persistSave(); });
+  /* v93: also save while typing (not only on confirm) and when the app goes to background / closes,
+     so a value typed but not yet confirmed survives the app being killed or reloaded. */
+  var _pt=null;
+  document.addEventListener('input',function(e){ var t=e.target; if(!t||t.tagName!=='INPUT'||window.__inRestore) return; clearTimeout(_pt); _pt=setTimeout(function(){ window.__persistSave(); },400); });
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden'&&!window.__inRestore) window.__persistSave(); });
+  window.addEventListener('pagehide',function(){ if(!window.__inRestore) window.__persistSave(); });
+  document.addEventListener('click',function(e){ if(e.target&&e.target.closest&&e.target.closest('.tab')) setTimeout(function(){ if(!window.__inRestore) window.__persistSave(); },0); });
 })();
 
 /* ============================================================
@@ -4349,7 +4359,7 @@ window.reopenOverlay = reopenOverlay;
 <script>
 /* v92: SEND — plain-text export of Perf 777 data (for Approach Brief). Read-only: never changes any input. */
 (function(){
-  const VER='v92';
+  const VER='v93';
   const clean=t=>String(t==null?'':t).replace(/\s+/g,' ').trim();
   const hidden=el=>{ for(let e=el;e&&e!==document.body;e=e.parentElement){ if(e.style&&e.style.display==='none' && !(e.classList&&e.classList.contains('module'))) return true; } return false; };
   function labText(l){ if(!l) return ''; const c=l.cloneNode(true); c.querySelectorAll('button').forEach(b=>b.remove()); return clean(c.textContent); }
