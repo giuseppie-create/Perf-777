@@ -468,7 +468,7 @@ select:focus{border-color:var(--amber)}
     </div>
     <span id="netDot" title="Network" style="width:9px;height:9px;border-radius:50%;background:var(--green);display:inline-block"></span>
     <span class="sub" id="ts">—</span>
-    <span class="sub" style="color:var(--green)">v95</span>
+    <span class="sub" style="color:var(--green)">v96</span>
   </div>
 </header>
 <div class="tabs">
@@ -554,7 +554,7 @@ select:focus{border-color:var(--amber)}
     <div id="ga200out"></div>
   </div>
 </div>
-<div class="foot">Perf 777 v95 &#183; 300ER/ERSF + 200LR + 777F &#183; offline iPad</div>
+<div class="foot">Perf 777 v96 &#183; 300ER/ERSF + 200LR + 777F &#183; offline iPad</div>
 </div>
 
 <!-- ===== LANDING MODULE ===== -->
@@ -658,7 +658,8 @@ select:focus{border-color:var(--amber)}
 
 <!-- ===== DIV FUEL MODULE ===== -->
 <div id="mod-divfuel" class="module io" style="display:none">
-  <div class="warn"><b>&#9888; Calculator under validation.</b><span>All values are manual inputs. Always verify against official documentation before operational use.</span></div>
+  <div class="warn"><b>&#9888; Calculator under validation.</b><span>Values from the OFP can be overwritten. Always verify against official documentation before operational use.</span></div>
+  <div class="card cardwide" id="DF_plan" style="display:none;margin:0 16px 10px"></div>
   <div class="ioz">Input</div>
   <div class="iotop">
     <div class="card">
@@ -2892,6 +2893,10 @@ function t(id){ return (($(id)||{}).value)||''; }
 function compute(){
   const fob=v('DF_fob'),frsv=v('DF_frsv'),hpf=v('DF_hpf'),app=v('DF_app'),a1f=v('DF_a1f'),a2f=v('DF_a2f'),h2a1=v('DF_h2a1'),h2a2=v('DF_h2a2');
   const hp=t('DF_hpn')||'HP',dn=t('DF_dn')||'DEST',a1n=t('DF_a1n')||'ALTN1',a2n=t('DF_a2n')||'ALTN2';
+  const _b=id=>t(id).trim()==='', _hp=!_b('DF_hpn');
+  /* v96: a leg without fuel is shown as missing, never counted as zero */
+  const miss=(fuelId,nameId,via)=>{ const m=[]; if(via&&_hp&&_b('DF_hpf')) m.push(hp+' → '+dn); if(_b(fuelId)&&!_b(nameId)) m.push((via?dn:hp)+' → '+t(nameId)); return m; };
+  const skip=(fuelId,nameId)=>_b(fuelId)&&_b(nameId);
   const scnA=fob-(hpf+app+a1f+frsv), scnB=fob-(hpf+app+a2f+frsv), scnC=fob-(h2a1+app+frsv), scnD=fob-(h2a2+app+frsv);
   // Holding fuel flow (total, both engines) for converting extra fuel → minutes of holding.
   // Uses the same QRH holding table as the Holding card, at current landing weight & PA.
@@ -2932,7 +2937,9 @@ function compute(){
     if(totalFF===null||totalFF<=0||extraT<=0) return null;
     return Math.round(extraT*1000/totalFF*60); // minutes
   }
-  function row(scn,extra){
+  function row(scn,extra,m,sk){
+    if(sk) return '';
+    if(m&&m.length) return '<div style="display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)"><div><div style="font-size:12px;font-weight:600;letter-spacing:.05em">'+scn+'</div><div style="font-size:10px;color:var(--amber);margin-top:1px">enter fuel '+m.join(' and ')+'</div></div><span class="v amber" style="font-size:22px">—</span></div>';
     const cls=extra>=0?'green':'red';
     var mins=holdMins(extra);
     var minsHtml=(mins!==null)
@@ -2944,7 +2951,7 @@ function compute(){
   }
   const out=$('DF_ladder');
   if(out) out.innerHTML='<div style="padding:9px 14px;font-size:9.5px;color:var(--dim);letter-spacing:.1em;border-bottom:1px solid var(--line)">EXTRA FUEL vs FOB '+fob.toFixed(1)+'t'+(totalFF!==null?' \u00b7 hold FF '+Math.round(totalFF)+' kg/h':' \u00b7 enter Landing wt for hold min')+'</div>'
-    +row(hp+' \u2192 '+dn+' \u2192 '+a1n,scnA)+row(hp+' \u2192 '+dn+' \u2192 '+a2n,scnB)+row(hp+' \u2192 '+a1n+' DIRECT',scnC)+row(hp+' \u2192 '+a2n+' DIRECT',scnD);
+    +row(hp+' \u2192 '+dn+' \u2192 '+a1n,scnA,miss('DF_a1f','DF_a1n',1),skip('DF_a1f','DF_a1n'))+row(hp+' \u2192 '+dn+' \u2192 '+a2n,scnB,miss('DF_a2f','DF_a2n',1),skip('DF_a2f','DF_a2n'))+row(hp+' \u2192 '+a1n+' DIRECT',scnC,miss('DF_h2a1','DF_a1n',0),skip('DF_h2a1','DF_a1n'))+row(hp+' \u2192 '+a2n+' DIRECT',scnD,miss('DF_h2a2','DF_a2n',0),skip('DF_h2a2','DF_a2n'));
   const svg=$('DF_svg');
   if(svg) svg.innerHTML='<svg viewBox="0 0 280 120" style="width:100%;font-family:inherit">'
     +'<line x1="40" y1="60" x2="140" y2="60" stroke="var(--amber)" stroke-width="2"/>'
@@ -4369,18 +4376,53 @@ window.reopenOverlay = reopenOverlay;
     return o;
   }
   const APP_NM=30;   /* outbound + base + inbound at the alternate */
-  function hpFuel(){
-    const hp=(($('DF_hpn')||{}).value||'').trim().toUpperCase(), P=(F.pts&&F.pts[hp])||(apt(hp)||{}).p; const out=[];
-    [['DF_a1n','DF_h2a1'],['DF_a2n','DF_h2a2']].forEach(([n,f])=>{
-      const e=$(f),i=(($(n)||{}).value||'').trim().toUpperCase(),a=apt(i); if(!e) return;
-      let v='';
-      if(P&&a&&window.__STF){ const d=gc(P,a.p),nm=Math.max(50,Math.round(d+APP_NM)); const lw=(F.elw?F.elw/1000:0)||parseFloat(($('L_alw')||{}).value);
-        if(nm<=500&&lw>0){ const x=window.__STF.tripFuel(nm,lw,window.__currentAcType||'300ER'); if(x&&x.fuel!=null&&!isNaN(x.fuel)){ v=(Math.ceil(x.fuel*10-1e-6)/10).toFixed(1); out.push(hp+' → '+i+' '+Math.round(d)+' + '+APP_NM+' NM = '+v+' t'); } } }
-      e.value=v; if(typeof e.onchange==='function') e.onchange({target:e});
-    });
-    F.hpTxt=out.join(' · ')||('⚠ HP → alternates: position of '+(hp||'the HP')+' or alternate not known, enter by hand'); save(); return F.hpTxt;
+  const LEG=['DF_hpf','DF_a1f','DF_a2f','DF_h2a1','DF_h2a2'];
+  const nm=id=>(($(id)||{}).value||'').trim().toUpperCase();
+  function strip(from,to){   /* short trip table: distance + approach, no wind, rounded up */
+    if(!from||!to||!window.__STF) return null; const d=gc(from,to),n=Math.max(50,Math.round(d+APP_NM)); const lw=(F.elw?F.elw/1000:0)||parseFloat(($('L_alw')||{}).value);
+    if(n>500||!(lw>0)) return null; const x=window.__STF.tripFuel(n,lw,window.__currentAcType||'300ER'); if(!x||x.fuel==null||isNaN(x.fuel)) return null;
+    return {v:(Math.ceil(x.fuel*10-1e-6)/10).toFixed(1),s:'CALC',n:Math.round(d)+' + '+APP_NM+' NM'};
   }
-  window.__hpFuel=hpFuel;
+  function auto(id){          /* automatic value of one leg, or null when the data are not there */
+    const hp=nm('DF_hpn'),P=(F.pts&&F.pts[hp])||(apt(hp)||{}).p,D=(apt(F.dest)||{}).p;
+    if(id==='DF_hpf'){ if(!hp) return null; if(hp===F.hp) return {v:F.hpToDest.toFixed(1),s:'OFP',n:F.star||''};
+      if(F.rem&&F.rem[hp]!=null&&F.rem[F.dest]!=null) return {v:Math.max(0,F.rem[hp]-F.rem[F.dest]).toFixed(1),s:'OFP',n:'route fuel'};
+      return strip(P,D); }
+    const i=nm(/1$|a1/.test(id)?'DF_a1n':'DF_a2n'); if(!i) return null; const A=(apt(i)||{}).p;
+    if(/^DF_a[12]f$/.test(id)){ const o=(F.alts||[]).find(x=>x.icao===i); return o?{v:(o.fuel/1000).toFixed(1),s:'OFP',n:'alternate fuel'}:strip(D,A); }
+    return strip(P,A);
+  }
+  function putLeg(id){ const e=$(id); if(!e) return; const a=auto(id); F.src=F.src||{}; F.src[id]=a?{s:a.s,n:a.n}:{s:'ENTER',n:''}; e.value=a?a.v:''; if(typeof e.onchange==='function') e.onchange({target:e}); }
+  function putFob(){ if((F.src||{}).DF_fob==='TYPED') return; const arr=parseFloat(($('L_onarr')||{}).value),h=parseFloat(($('DF_hpf')||{}).value),e=$('DF_fob'); if(!e||isNaN(arr)) return; e.value=(arr+(isNaN(h)?0:h)).toFixed(1); if(typeof e.onchange==='function') e.onchange({target:e}); }
+  function hpFuel(ids){ (ids||LEG).forEach(putLeg); putFob(); save(); if(window.__persistSave) window.__persistSave(); plan();
+    const m=LEG.filter(i=>(F.src[i]||{}).s==='ENTER'); F.hpTxt=m.length?'⚠ '+m.length+' fuel value(s) to enter by hand, see above':'Holding point and alternates: all fuels filled'; return F.hpTxt; }
+  /* the panel: choose, see where each number comes from, overwrite it in place */
+  const COL={OFP:'var(--green)',CALC:'var(--cyan)',TYPED:'var(--amber)',ENTER:'var(--red)'};
+  function plan(){
+    const c=$('DF_plan'); if(!c) return; if(!F.hp&&!(F.alts&&F.alts.length)){ c.style.display='none'; return; } c.style.display='';
+    const hp=nm('DF_hpn'),d=F.dest||nm('DF_dn'),a1=nm('DF_a1n'),a2=nm('DF_a2n'); const al=(F.alts||[]).map(x=>x.icao);
+    const pick=(id,l,opts,cur)=>'<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 12px;border-bottom:1px solid var(--line)"><span style="font-size:10px;letter-spacing:.08em;color:var(--dim);width:92px">'+l+'</span>'
+      +opts.map(o=>'<button type="button" data-pk="'+id+'" data-v="'+o+'" style="padding:9px 13px;border-radius:6px;border:1px solid '+(o===cur?'var(--amber)':'var(--line)')+';background:'+(o===cur?'var(--amber)':'transparent')+';color:'+(o===cur?'var(--bg)':'var(--ink)')+';font-size:13px;font-weight:700">'+o+'</button>').join('')
+      +'<input type="text" data-pn="'+id+'" maxlength="5" value="'+(opts.includes(cur)?'':cur.replace(/[^A-Z0-9]/g,''))+'" placeholder="other" style="width:84px;text-transform:uppercase"></div>';
+    const line=(id,l)=>{ const x=(F.src||{})[id]||{s:(($(id)||{}).value?'TYPED':'ENTER'),n:''}, v=($(id)||{}).value||'';
+      return '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 12px;border-bottom:1px solid var(--line)"><span style="flex:1;min-width:150px;font-size:13px;font-weight:600">'+l+'</span><span style="font-size:10.5px;color:var(--dim)">'+(x.n||'')+'</span><input type="text" inputmode="decimal" data-lf="'+id+'" value="'+v+'" placeholder="t" style="width:70px;border-color:'+COL[x.s]+'"><span style="font-size:11px;color:var(--dim)">t</span>'
+        +(x.s==='TYPED'?'<button type="button" data-re="'+id+'" style="width:84px;padding:7px 0;border-radius:6px;border:1px solid var(--amber);background:transparent;color:var(--amber);font-size:10px;font-weight:700">TYPED ↺</button>':'<span style="width:84px;text-align:center;font-size:10px;font-weight:700;letter-spacing:.06em;color:'+COL[x.s]+'">'+x.s+'</span>')+'</div>'; };
+    c.innerHTML='<h2>Holding and diversion</h2>'
+      +pick('DF_hpn','HOLDING',F.hp?[F.hp]:[],hp)+pick('DF_a1n','ALTN 1',al,a1)+pick('DF_a2n','ALTN 2',al,a2)
+      +line('DF_hpf',(hp||'HP')+' → '+d)
+      +(a1?line('DF_a1f',d+' → '+a1)+line('DF_h2a1',(hp||'HP')+' → '+a1+' direct'):'')
+      +(a2?line('DF_a2f',d+' → '+a2)+line('DF_h2a2',(hp||'HP')+' → '+a2+' direct'):'')
+      +'<div style="padding:7px 12px;font-size:10px;color:var(--dim);line-height:1.5"><b style="color:var(--green)">OFP</b> from the flight plan · <b style="color:var(--cyan)">CALC</b> distance + 30 NM, short trip table, no wind · <b style="color:var(--amber)">TYPED ↺</b> yours, tap to go back to automatic · <b style="color:var(--red)">ENTER</b> no data, type it. Planning only.</div>';
+    c.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>choose(b.getAttribute('data-pk'),b.getAttribute('data-v')));
+    c.querySelectorAll('[data-pn]').forEach(e=>e.onchange=()=>{ const v=e.value.trim().toUpperCase(); if(v) choose(e.getAttribute('data-pn'),v); });
+    c.querySelectorAll('[data-lf]').forEach(e=>e.onchange=()=>typed(e.getAttribute('data-lf'),e.value));
+    c.querySelectorAll('[data-re]').forEach(b=>b.onclick=()=>hpFuel([b.getAttribute('data-re')]));
+  }
+  function choose(id,v){ const e=$(id); if(!e) return; e.value=v; if(typeof e.onchange==='function') e.onchange({target:e}); renamed(id); }
+  /* a new name recalculates only the legs of that point */
+  function renamed(id){ hpFuel(id==='DF_hpn'?['DF_hpf','DF_h2a1','DF_h2a2']:id==='DF_a1n'?['DF_a1f','DF_h2a1']:['DF_a2f','DF_h2a2']); }
+  function typed(id,v){ const e=$(id); if(!e) return; v=String(v).replace(',','.').trim(); if(isNaN(parseFloat(v))) v=''; e.value=v; if(typeof e.onchange==='function') e.onchange({target:e}); F.src=F.src||{}; F.src[id]=v===''?{s:'ENTER',n:''}:{s:'TYPED',n:''}; if(id==='DF_hpf') putFob(); save(); if(window.__persistSave) window.__persistSave(); plan(); }
+  window.__hpFuel=hpFuel; window.__dfPlan=plan;
 
   /* ---- NOTAMs of the destination that touch the landing runway or an exit, valid at ETA ---- */
   function notams(L,icao){
@@ -4408,6 +4450,7 @@ window.reopenOverlay = reopenOverlay;
       if(taxi==null&&(m=L[i].match(/^TAXI\s+\d+\s+(\d{4})\b/))) taxi=hm(m[1]);
     }
     const pts=points(L); o.pts={};
+    const rem={}; for(const l of L){ if(/ROUTE TO DESTINATION ALTERNATE/.test(l)) break; const m=l.match(/^([A-Z]{3,5})(?:\/\d{2}[LRC]?)?\s.*\s(\d+\.\d)$/); if(m&&m[1]!=='TOC'&&m[1]!=='TOD') rem[m[1]]=+m[2]; }
     if(o.etd!=null&&trip!=null) o.eta=o.etd+(trip+(taxi||0))*60000;
     /* last leg: "<WPT> ... REM" / "<STAR> trk dist wind time" / "<DEST>/<RWY> ... REM" (before the alternate route) */
     const end=L.findIndex(l=>/ROUTE TO DESTINATION ALTERNATE/.test(l));
@@ -4435,6 +4478,7 @@ window.reopenOverlay = reopenOverlay;
         break;
       }
     }
+    o.alts=(r.alternates||[]).map(x=>({icao:x.icao,fuel:x.fuel})); o.rem=rem;
     o.pts=pts; o.notams=notams(L,r.dest).filter(n=>o.eta==null||((n.a==null||n.a<=o.eta)&&(n.b==null||n.b>=o.eta)));
     /* weather printed in the OFP */
     for(i=0;i<L.length;i++){
@@ -4535,20 +4579,18 @@ window.reopenOverlay = reopenOverlay;
     Object.keys(F).forEach(k=>delete F[k]); Object.assign(F,o,{ac:window.__acVariant||r.ac,elw:r.ELW,mlw:r.MLW}); save();
     const set=(id,v)=>{ const e=$(id); if(e&&v!=null){ e.value=v; if(typeof e.onchange==='function') e.onchange({target:e}); } };
     ['L_oat','L_qnh','L_elev','L_hw','L_tw','cfg_oat','cfg_qnh','cfg_elev','cfg_hw','cfg_tw'].forEach(id=>set(id,''));   /* never keep the weather of another airport */
-    ['DF_hpn','DF_hpf','DF_h2a1','DF_h2a2'].forEach(id=>set(id,''));   /* never keep the holding point of another flight */
-    if(o.hp){
-      set('DF_hpn',o.hp); set('DF_hpf',o.hpToDest.toFixed(1));
-      const arr=parseFloat(($('L_onarr')||{}).value); if(!isNaN(arr)) set('DF_fob',(arr+o.hpToDest).toFixed(1));
-      set('DF_app','0');                                  /* the approach is inside both HP → Dest (OFP) and the 30 NM added below */
-      const t=hpFuel(), st=$('DF_ofpStatus'); if(st) st.textContent+=' HP '+o.hp+' = start of '+o.star+', '+o.hpDist+' NM to go. '+t+' (short trip table, no wind). A hold published on the STAR: change HP name and check the fuels.';
-    }
+    F.src={};                                              /* new flight: nothing typed yet */
+    set('DF_hpn',o.hp||''); if(o.hp) set('DF_app','0');    /* the approach is inside the OFP fuel and inside the 30 NM */
+    set('DF_a1n',o.alts[0]?o.alts[0].icao:''); set('DF_a2n',o.alts[1]?o.alts[1].icao:'');
+    hpFuel(); const st=$('DF_ofpStatus'); if(st) st.textContent+=o.hp?' HP '+o.hp+' = start of '+o.star+', '+o.hpDist+' NM to go. A hold published on the STAR: type its name above.':' Holding point not found in the OFP: type it above.';
     renderLdg(); if(window.__persistSave) window.__persistSave();
     await window.__wxLoad(['to','ldg']);
     window.dispatchEvent(new Event('perf-flight'));
   };
 
-  /* new name typed for HP or alternate: recompute, never keep the old fuel */
-  document.addEventListener('change',e=>{ const t=e.target; if(t&&/^DF_(hpn|a1n|a2n)$/.test(t.id||'')&&F.hp){ const x=hpFuel(),st=$('DF_ofpStatus'); if(st){ st.style.display='block'; st.style.color=/⚠/.test(x)?'var(--amber)':'var(--green)'; st.textContent=x; } } });
+  /* the original fields below still work: a name recalculates, a fuel is taken as typed */
+  document.addEventListener('change',e=>{ const id=(e.target||{}).id||''; if(!(F.hp||(F.alts&&F.alts.length))) return;
+    if(/^DF_(hpn|a1n|a2n)$/.test(id)) renamed(id); else if(LEG.includes(id)) typed(id,e.target.value); else if(id==='DF_fob'){ F.src=F.src||{}; F.src.DF_fob=e.target.value.trim()?'TYPED':''; save(); } });
 
   /* ---- landing distance (QRH) ---- */
   let LT=null, RW=null;                    /* tables; runway library {ICAO:{RWY:{lda,ex:[[exit,m,foldMax]]}}} */
@@ -4629,6 +4671,7 @@ window.reopenOverlay = reopenOverlay;
     return a.join(' · ')+'. OPT before landing.';
   };
   try{ const s=JSON.parse(localStorage.getItem('perf777_flight')||'null'); if(s) Object.assign(F,s); }catch(e){}
+  setTimeout(plan,0); document.addEventListener('DOMContentLoaded',()=>setTimeout(plan,0));
   const b1=$('importMetar'),b2=$('L_importMetar'); if(b1) b1.textContent='🌦 WEATHER'; if(b2) b2.textContent='🌦 WEATHER';
 })();
 </script>
@@ -4636,7 +4679,7 @@ window.reopenOverlay = reopenOverlay;
 <script>
 /* v92: SEND — plain-text export of Perf 777 data (for Approach Brief). Read-only: never changes any input. */
 (function(){
-  const VER='v95';
+  const VER='v96';
   const clean=t=>String(t==null?'':t).replace(/\s+/g,' ').trim();
   const hidden=el=>{ for(let e=el;e&&e!==document.body;e=e.parentElement){ if(e.style&&e.style.display==='none' && !(e.classList&&e.classList.contains('module'))) return true; } return false; };
   function labText(l){ if(!l) return ''; const c=l.cloneNode(true); c.querySelectorAll('button').forEach(b=>b.remove()); return clean(c.textContent); }
