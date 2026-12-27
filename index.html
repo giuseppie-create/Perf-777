@@ -4382,6 +4382,20 @@ window.reopenOverlay = reopenOverlay;
   }
   window.__hpFuel=hpFuel;
 
+  /* ---- NOTAMs of the destination that touch the landing runway or an exit, valid at ETA ---- */
+  function notams(L,icao){
+    const out=[]; const T=x=>/^\d{10}$/.test(x)?Date.UTC(2000+ +x.slice(0,2),+x.slice(2,4)-1,+x.slice(4,6),+x.slice(6,8),+x.slice(8,10)):null;
+    let on=false,cur=null; const push=()=>{ if(cur&&/\bCLSD\b|CLOSED|DISPLAC|\bLDA\b|DECLARED DIST|SHORTEN|REDUCED/.test(cur.x)&&/RWY|TWY|THR/.test(cur.x)) out.push(cur); cur=null; };
+    for(const l of L){
+      const h=l.match(/^([A-Z]{4}) ?\/ ?[A-Z]{3}\s+[A-Z]/); if(h&&/DETAILED INFO|ESC AP/.test(l)){ push(); on=h[1]===icao; continue; }
+      if(!on) continue; if(/^[+=*-]{6,}/.test(l)){ push(); continue; }
+      const m=l.match(/^(\S{4,14}\/\d{2}) VALID: ?(\d{10}) ?- ?(\S+)/);
+      if(m){ push(); cur={id:m[1],a:T(m[2]),b:T(m[3]),x:''}; continue; }
+      if(cur&&cur.x.length<600) cur.x+=(cur.x?' ':'')+l;
+    }
+    push(); return out;
+  }
+
   /* ---- OFP: times, STAR, holding point, TAF/METAR ---- */
   function parseFlight(lines,r){
     const o={flight:r.flight,dep:r.dep,dest:r.dest,depRwy:r.depRwy,destRwy:r.destRwy,taf:{},metar:{}};
@@ -4421,7 +4435,7 @@ window.reopenOverlay = reopenOverlay;
         break;
       }
     }
-    o.pts=pts;
+    o.pts=pts; o.notams=notams(L,r.dest).filter(n=>o.eta==null||((n.a==null||n.a<=o.eta)&&(n.b==null||n.b>=o.eta)));
     /* weather printed in the OFP */
     for(i=0;i<L.length;i++){
       m=L[i].match(/^([A-Z]{4})\/[A-Z]{3}\s/); if(!m) continue;
@@ -4480,7 +4494,7 @@ window.reopenOverlay = reopenOverlay;
     if(T&&T.valid&&T.wspd!=null){ o.wdir=T.wdir; o.wspd=T.wspd; o.gust=T.gust; o.taf=T; src.push('TAF'+(w.taf?'':' (OFP)')+' wind'); }
     const f=w.fcst||null;                                     /* model at that hour */
     if(f){
-      if(f.temp!=null){ o.oat=Math.round(f.temp); src.push('model temp'); }
+      if(f.temp!=null){ o.oat=Math.round(f.tmax!=null?f.tmax:f.temp); src.push(f.n>1?'temp: highest of '+f.n+' models ('+Math.round(f.tmin)+' to '+Math.round(f.tmax)+'°C)':'model temp'); }
       if(o.wspd==null&&f.wspd!=null){ o.wdir=Math.round(f.wdir/10)*10; o.wspd=Math.round(f.wspd); o.gust=f.gust!=null?Math.round(f.gust):null; src.push('model wind (no TAF at that time)'); }
       if(M&&M.qnh!=null&&f.pmsl!=null&&f.pmslNow!=null){ o.qnh=Math.round(M.qnh+f.pmsl-f.pmslNow); src.push('QNH = METAR + model trend'); }
     }
@@ -4538,7 +4552,7 @@ window.reopenOverlay = reopenOverlay;
 
   /* ---- landing distance (QRH) ---- */
   let LT=null, RW=null;                    /* tables; runway library {ICAO:{RWY:{lda,ex:[[exit,m,foldMax]]}}} */
-  const st={cond:'Dry Runway',flap:'30',rev:'2',lda:''};
+  const st={cond:'Dry Runway',flap:'30',rev:'2',lda:'',thr:''};
   try{ Object.assign(st,JSON.parse(localStorage.getItem('perf777_ldgdist')||'{}')); }catch(e){}
   const ABS=[['AB1','AB 1'],['AB2','AB 2'],['AB3','AB 3'],['AB4','AB 4'],['ABMAX','AB MAX'],['MM','MAX MAN']];
   const num=id=>{ const v=parseFloat((($(id)||{}).value)); return isNaN(v)?null:v; };
@@ -4554,17 +4568,23 @@ window.reopenOverlay = reopenOverlay;
   }
   function calc(){
     if(!LT) return null;
+    if((st.lda||st.thr)&&st.rw!==(($('L_icao')||{}).value||'')+(($('L_rwy')||{}).value||'')){ st.lda=''; st.thr=''; }   /* typed for another runway */
     const ac=window.__currentAcType||'300ER', T=LT[ac]&&LT[ac][st.flap]; if(!T) return null;
     const lw=num('L_alw'),oat=num('L_oat'),elev=num('L_elev'),qnh=num('L_qnh'); 
     const miss=[lw==null&&'landing weight',oat==null&&'temperature',elev==null&&'elevation'].filter(Boolean); if(miss.length) return {miss};
     const q={ac,lw,oat,pa:elev+(1013-(qnh||1013))*27,hw:num('L_hw')||0,tw:num('L_tw')||0,add:Math.max(5,num('L_spd')||0),rev:st.rev};
     const icao=(($('L_icao')||{}).value||'').toUpperCase(),rwy=(($('L_rwy')||{}).value||'').toUpperCase();
-    const R=RW&&RW[icao]&&RW[icao][rwy]; const lda=R?R.lda:(parseFloat(st.lda)||null);
-    const ex=R?R.ex.slice().sort((a,b)=>a[1]-b[1]):[];
+    const R=RW&&RW[icao]&&RW[icao][rwy], x=parseFloat(st.thr)||0;         /* x = threshold moved further by NOTAM */
+    const nt=icao===F.dest?(F.notams||[]).filter(n=>new RegExp('\\b'+rwy+'\\b').test(n.x)):[];
+    let lda=(R&&R.lda)||(parseFloat(st.lda)||null), ldaSrc=(R&&R.lda)?'chart':(lda?'typed':''); if(lda&&x) lda-=x;
+    nt.forEach(n=>{ const m=n.x.match(new RegExp('RWY '+rwy+'\\b[^.]{0,80}?\\bLDA\\b\\D{0,12}(\\d{4}) ?M')); if(m&&(!lda||+m[1]<lda)){ lda=+m[1]; ldaSrc='NOTAM '+n.id; } });
+    const shut=e=>nt.some(n=>new RegExp('\\bTWYS? [^.]*\\b'+e+'\\b[^.]*(CLSD|CLOSED)').test(n.x));
+    const ex=((R&&R.ex)||[]).filter(e=>!shut(e[0])).map(e=>x?[e[0],e[1]-x,Math.floor((e[1]-x)*0.115)*10]:e).filter(e=>e[1]>0).sort((a,b)=>a[1]-b[1]);
+    const closed=((R&&R.ex)||[]).filter(e=>shut(e[0])).map(e=>e[0]);
     const rows=ABS.map(([k,n])=>{ const d=dist(T.c[st.cond][k],T.ref,q); const e=ex.find(x=>d<=x[2]); return {k,n,d,m:lda?lda-d:null,ex:e?e[0]:null}; });
     /* lowest autobrake that stops before each exit */
     const best=ex.map(x=>{ const b=rows.slice(0,5).find(z=>z.d<=x[2]); return {n:x[0],m:x[1],max:x[2],ab:b?b.n:null}; });
-    return {q,lda,rows,best,icao,rwy};
+    return {q,lda,ldaSrc,rows,best,icao,rwy,nt,closed,known:!!(R&&R.lda),src:R&&R.src};
   }
   window.__ldgCalc=calc;
   function card(){
@@ -4577,17 +4597,20 @@ window.reopenOverlay = reopenOverlay;
     const sel=(k,o)=>'<select data-ld="'+k+'" style="width:auto;font-size:11px;padding:6px 8px;margin:0 6px 6px 0">'+o.map(x=>'<option value="'+x[0]+'"'+(String(st[k])===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>';
     const R=calc(); let h='<h2>Landing distance · QRH · planning</h2><div style="padding:8px 12px 2px">'
       +sel('cond',['Dry Runway','Good','Good To Medium','Medium','Medium To Poor','Poor'].map(x=>[x,x.replace(' Runway','').toUpperCase()]))+sel('flap',[['30','FLAPS 30'],['25','FLAPS 25'],['20','FLAPS 20']])+sel('rev',[['2','2 REV'],['1','1 REV'],['0','NO REV']]);
-    if(R&&!R.miss&&!(RW&&RW[R.icao]&&RW[R.icao][R.rwy])) h+='<span style="font-size:11px;color:var(--dim)">LDA m <input data-ld="lda" type="text" inputmode="numeric" value="'+st.lda+'" style="width:80px"></span>';
+    if(R&&!R.miss) h+='<span style="font-size:11px;color:var(--dim);margin-right:8px">THR moved by NOTAM m <input data-ld="thr" type="text" inputmode="numeric" value="'+st.thr+'" placeholder="0" style="width:64px"></span>';
+    if(R&&!R.miss&&!R.known) h+='<span style="font-size:11px;color:var(--dim)">LDA m <input data-ld="lda" type="text" inputmode="numeric" value="'+st.lda+'" style="width:80px"></span>';
     h+='</div>';
     if(!R||R.miss) h+='<div style="padding:8px 14px;color:var(--amber);font-size:12px">Missing: '+((R&&R.miss)||['table for this aircraft']).join(', ')+'</div>';
     else{
-      h+='<table style="width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums"><tr style="font-size:9.5px;color:var(--dim);text-align:left"><th style="padding:4px 14px">BRAKE</th><th>DISTANCE x1.15</th><th>'+(R.lda?'MARGIN / LDA '+R.lda:'MARGIN')+'</th><th>FIRST EXIT</th></tr>'
+      h+='<table style="width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums"><tr style="font-size:9.5px;color:var(--dim);text-align:left"><th style="padding:4px 14px">BRAKE</th><th>DISTANCE x1.15</th><th>'+(R.lda?'MARGIN / LDA '+R.lda+(/NOTAM/.test(R.ldaSrc)?' ('+R.ldaSrc+')':''):'MARGIN')+'</th><th>FIRST EXIT</th></tr>'
         +R.rows.map(z=>'<tr style="border-top:1px solid var(--line)"><td style="padding:7px 14px;font-weight:700">'+z.n+'</td><td class="v '+(z.m!=null&&z.m<0?'red':'green')+'" style="font-size:18px">'+z.d+' m</td><td'+(z.m!=null&&z.m<0?' style="color:var(--red)"':'')+'>'+(z.m==null?'—':z.m+' m')+'</td><td style="font-weight:700">'+(z.ex||'—')+'</td></tr>').join('')+'</table>';
       if(R.best.length) h+='<div style="padding:9px 14px;font-size:12.5px;border-top:1px solid var(--line)"><b>Lowest autobrake for each exit:</b> '+R.best.map(b=>b.n+' ('+b.m+' m) '+(b.ab?'<b>'+b.ab+'</b>':'none')).join(' · ')+'</div>';
+      if(R.closed.length) h+='<div style="padding:4px 14px;font-size:12px;color:var(--amber)">Closed at ETA by NOTAM, not used: '+R.closed.join(', ')+'</div>';
+      if(R.nt.length) h+='<div style="padding:6px 14px;font-size:11px;color:var(--amber);line-height:1.5;border-top:1px solid var(--line)"><b>NOTAM on '+R.rwy+' valid on the day of arrival: check the times</b>'+R.nt.slice(0,6).map(n=>'<br><b>'+n.id+'</b> '+n.x.slice(0,220).replace(/</g,'&lt;')).join('')+'</div>';
       const q=R.q; h+='<div style="padding:6px 14px 10px;font-size:10px;color:var(--dim);line-height:1.5">QRH advisory data, already increased by 15% (same basis as FOLD). '+q.lw+' t · PA '+Math.round(q.pa)+' ft · '+q.oat+'°C · HW '+q.hw+' / TW '+q.tw+' · VREF+'+q.add+' · auto speedbrakes · no slope. Autoland and manual speedbrakes not included. In flight use the OPT.</div>';
     }
     c.innerHTML=h;
-    c.querySelectorAll('[data-ld]').forEach(e=>{ e.onchange=()=>{ st[e.getAttribute('data-ld')]=e.value; try{ localStorage.setItem('perf777_ldgdist',JSON.stringify(st)); }catch(x){} renderLdg(); }; });
+    c.querySelectorAll('[data-ld]').forEach(e=>{ e.onchange=()=>{ const k=e.getAttribute('data-ld'); st[k]=e.value; if(k==='lda'||k==='thr') st.rw=(($('L_icao')||{}).value||'')+(($('L_rwy')||{}).value||''); try{ localStorage.setItem('perf777_ldgdist',JSON.stringify(st)); }catch(x){} renderLdg(); }; });
   }
   window.__ldgTables=function(t,rw){ if(t) LT=t; if(rw) RW=rw; renderLdg(); };
   document.addEventListener('change',e=>{ if(e.target&&/^L_/.test(e.target.id||'')) setTimeout(renderLdg,0); });
