@@ -468,7 +468,7 @@ select:focus{border-color:var(--amber)}
     </div>
     <span id="netDot" title="Network" style="width:9px;height:9px;border-radius:50%;background:var(--green);display:inline-block"></span>
     <span class="sub" id="ts">—</span>
-    <span class="sub" style="color:var(--green)">v94</span>
+    <span class="sub" style="color:var(--green)">v95</span>
   </div>
 </header>
 <div class="tabs">
@@ -513,8 +513,8 @@ select:focus{border-color:var(--amber)}
     <div class="inrow"><span class="lab">MLW t</span><input type="text" inputmode="decimal" id="lim_mlw" style="grid-column:3/4" step="0.1"></div>
     <div class="inrow"><span class="lab">MZFW t</span><input type="text" inputmode="decimal" id="lim_mzfw" style="grid-column:3/4" step="0.1"></div>
     <details style="border-top:1px solid var(--line)">
-      <summary style="padding:8px 12px;font-size:9.5px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;cursor:pointer">API key (OFP / METAR import)</summary>
-      <div style="padding:4px 12px 6px;font-size:9.5px;color:var(--dim);line-height:1.4">Optional. Needed only for OFP/METAR import when running as installed app.</div>
+      <summary style="padding:8px 12px;font-size:9.5px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;cursor:pointer">API key (OFP photo only)</summary>
+      <div style="padding:4px 12px 6px;font-size:9.5px;color:var(--dim);line-height:1.4">Optional. Needed only to import a PHOTO of the OFP. PDF, pasted text and weather are free.</div>
       <div class="inrow"><span class="lab">Anthropic API key</span><input type="password" id="cfg_apikey" placeholder="sk-ant-..." autocomplete="off" style="grid-column:2/4"></div>
     </details>
   </div>
@@ -554,7 +554,7 @@ select:focus{border-color:var(--amber)}
     <div id="ga200out"></div>
   </div>
 </div>
-<div class="foot">Perf 777 v94 &#183; 300ER/ERSF + 200LR + 777F &#183; offline iPad</div>
+<div class="foot">Perf 777 v95 &#183; 300ER/ERSF + 200LR + 777F &#183; offline iPad</div>
 </div>
 
 <!-- ===== LANDING MODULE ===== -->
@@ -1710,7 +1710,6 @@ async function callClaude(payload){
   if(!resp.ok){ let msg='HTTP '+resp.status; try{ const e=await resp.json(); if(e&&e.error&&e.error.message) msg=e.error.message; }catch(_){} throw new Error(msg); }
   return resp.json();
 }
-window.__callClaude=callClaude; /* v81: shared with Landing METAR (sends API key) */
 
 function rawVal(ref){ const v=cells[ref]; if(typeof v==='number')return v; if(v&&typeof v==='object'&&'__str' in v)return v.__str; return v; }
 function fmt(v,dec){ if(typeof v!=='number'||isNaN(v))return '—'; return v.toFixed(dec===undefined?0:dec); }
@@ -2004,35 +2003,20 @@ function parseRunwayHeading(rwy){ if(!rwy)return null; const m=String(rwy).match
 function applyWindComponents(wd,ws,rh){ if(wd===null||isNaN(wd)||ws===null||isNaN(ws)||rh===null)return null; let a=(wd-rh)*Math.PI/180; const al=ws*Math.cos(a); return al>=0?{hw:Math.round(al),tw:0}:{hw:0,tw:Math.round(-al)}; }
 function recomputeWind(){ if(lastWind.wdir===null||lastWind.wspd===null)return; const c=applyWindComponents(lastWind.wdir,lastWind.wspd,parseRunwayHeading(document.getElementById('cfg_rwy').value)); if(c){ setInput('P53',c.hw); document.getElementById('cfg_hw').value=c.hw; setInput('P55',c.tw); document.getElementById('cfg_tw').value=c.tw; } }
 
-function setupMetarImport(){
-  const btn=document.getElementById('importMetar'),status=document.getElementById('metarStatus');
+function setupMetarImport(){   /* v95: free weather (was: paid AI lookup) */
+  const btn=document.getElementById('importMetar');
   const rwyEl=document.getElementById('cfg_rwy'); if(rwyEl) rwyEl.oninput=()=>recomputeWind();
-  if(!btn)return;
-  btn.onclick=async()=>{
-    const icao=(document.getElementById('cfg_icao').value||'').trim().toUpperCase();
-    if(icao.length!==4){ status.style.display='block'; status.style.color='var(--amber)'; status.textContent='⚠ Enter a valid 4-letter ICAO code first.'; return; }
-    status.style.display='block'; status.style.color='var(--cyan)'; status.textContent='Fetching METAR for '+icao+'…';
-    try{
-      const prompt='Fetch the latest METAR for airport ICAO '+icao+' and return ONLY JSON, no markdown. Fields: {"oat":<C int>,"qnh":<hPa int>,"elev":<ft int or null>,"wdir":<deg int or null>,"wspd":<kt int>,"raw":"<raw>"}. If unavailable use null.';
-      const resp=await callClaude({model:'claude-sonnet-4-6',max_tokens:1000,messages:[{role:'user',content:prompt}],tools:[{type:'web_search_20250305',name:'web_search'}]});
-      let txt=(resp.content||[]).map(c=>c.text||'').join('').replace(/```json|```/g,'').trim();
-      const jm=txt.match(/\{[\s\S]*\}/); if(!jm)throw new Error('no json');
-      const m=JSON.parse(jm[0]);
-      const oat=(m.oat!=null&&!isNaN(parseFloat(m.oat)))?Math.round(parseFloat(m.oat)):null;
-      const qnh=(m.qnh!=null&&!isNaN(parseFloat(m.qnh)))?Math.round(parseFloat(m.qnh)):null;
-      const wdir=(m.wdir!=null&&!isNaN(parseFloat(m.wdir)))?parseFloat(m.wdir):null;
-      const wspd=(m.wspd!=null&&!isNaN(parseFloat(m.wspd)))?parseFloat(m.wspd):null;
-      lastWind={wdir,wspd};
-      if(oat!==null){ setInput('O53',oat); document.getElementById('cfg_oat').value=oat; }
-      if(qnh!==null){ setInput('O55',qnh); document.getElementById('cfg_qnh').value=qnh; }
-      if(m.elev!=null&&!isNaN(parseFloat(m.elev))){ const ft=Math.round(parseFloat(m.elev)); setInput('O57',ft); document.getElementById('cfg_elev').value=ft; }
-      const rwyHdg=parseRunwayHeading(document.getElementById('cfg_rwy').value);
-      const comp=applyWindComponents(wdir,wspd,rwyHdg); let windMsg='';
-      if(comp){ setInput('P53',comp.hw); document.getElementById('cfg_hw').value=comp.hw; setInput('P55',comp.tw); document.getElementById('cfg_tw').value=comp.tw; windMsg=' Wind '+(wdir!==null?wdir+'°/':'')+(wspd!==null?wspd+'kt':'')+' → HW '+comp.hw+'/TW '+comp.tw+'.'; }
-      status.style.color='var(--green)'; status.textContent='✓ '+icao+' METAR loaded. OAT '+(oat!==null?oat:'—')+'°C, QNH '+(qnh!==null?qnh:'—')+'.'+windMsg;
-    }catch(err){ status.style.color='var(--amber)'; status.textContent='⚠ METAR import failed: '+(err&&err.message?err.message:'unknown'); }
-  };
+  if(btn) btn.onclick=()=>window.__wxLoad(['to']);
 }
+window.__takeoffSetWx=function(o){
+  if(o.wspd!=null) lastWind={wdir:o.wdir==null?null:o.wdir,wspd:o.wspd};
+  if(o.oat!=null){ setInput('O53',o.oat); document.getElementById('cfg_oat').value=o.oat; }
+  if(o.qnh!=null){ setInput('O55',o.qnh); document.getElementById('cfg_qnh').value=o.qnh; }
+  if(o.elev!=null){ setInput('O57',o.elev); document.getElementById('cfg_elev').value=o.elev; }
+  let c=(o.wspd!=null&&o.wdir!=null)?applyWindComponents(o.wdir,o.wspd,parseRunwayHeading(document.getElementById('cfg_rwy').value)):null;
+  if(!c&&o.wspd!=null) c={hw:0,tw:o.wspd};   /* VRB: all tailwind, conservative */
+  if(c){ setInput('P53',c.hw); document.getElementById('cfg_hw').value=c.hw; setInput('P55',c.tw); document.getElementById('cfg_tw').value=c.tw; }
+};
 
 function setupOfpImport(){
   const btn=document.getElementById('importOfp'),file=document.getElementById('ofpFile'),status=document.getElementById('ofpStatus');
@@ -2074,7 +2058,7 @@ function setupOfpImport(){
    (≈100 lines, never the PDF) goes to the cheapest model as a fallback. ===== */
 function ofpSay(c,t){ const st=document.getElementById('ofpStatus'); if(!st)return; st.style.display='block'; st.style.color=c; st.textContent=t;
   const st2=document.getElementById('DF_ofpStatus'); if(st2){ st2.style.display='block'; st2.style.color=c; st2.textContent=t; } }
-async function importOfpLines(lines,srcLabel){
+async function importOfpLines(lines,srcLabel,allLines){
   let r=__parseEkOfp(lines);
   let viaAI=false;
   if(r.missing.length||!r.sumOk){
@@ -2123,6 +2107,7 @@ async function importOfpLines(lines,srcLabel){
   }catch(e){}
   ofpSay(r.sumOk?'var(--green)':'var(--amber)',
     '✓ '+srcLabel+' '+(r.flight||'OFP')+' '+(r.dep||'')+'→'+(r.dest||'')+' '+(r.acRaw||'')+' · ALTN '+(a1?a1.icao:'—')+(a2?' / '+a2.icao:'')+' · '+ok+rampTxt+(viaAI?' · (some fields via AI)':'')+'. Review before use.');
+  if(window.__flightFromOfp) await window.__flightFromOfp(allLines||lines,r);
 }
 function setupOfpPdfImport(){
   const btn=document.getElementById('importOfpPdf'),file=document.getElementById('ofpPdfFile');
@@ -2148,7 +2133,8 @@ async function importOfpPdfBlob(f){
       if(found<0) found=lines.some(l=>/^DEST ALTN DIST/.test(l))?p:-1;
       if(found>0&&p>found) break;           // one extra page in case the table spills over
     }
-    await importOfpLines(lines,'PDF');
+    /* v95: the STAR leg and the TAF are further on in the OFP */
+    for(let p=1,all=[];p<=Math.min(60,doc.numPages);p++){ all=all.concat(__ofpLinesFromTextContent(await (await doc.getPage(p)).getTextContent())); if(p===Math.min(60,doc.numPages)||all.some(l=>/^VALID:\s*\d{10}\s*-\s*\d{10}.*ETD/.test(l))){ await importOfpLines(lines,'PDF',all); break; } }
   }catch(err){ ofpSay('var(--amber)','⚠ OFP PDF import failed: '+(err&&err.message?err.message:'unknown')+'. Use 📄 OFP PDF (file picker).'); }
 }
 window.__importOfpPdfBlob=importOfpPdfBlob;
@@ -2210,6 +2196,7 @@ function openPasteBox(){
   setTimeout(()=>{ const ta=document.getElementById('ofpPasteTxt'); if(ta) ta.focus(); },50);
 }
 window.__openOfpPaste=openPasteBox;
+window.__importOfpText=function(t){ return importOfpLines(ofpTextToLines(t),'OFP'); };
 function setupOfpPaste(){ const b=document.getElementById('importOfpPaste'); if(b) b.onclick=openPasteBox; }
 
 window.__takeoffSetAcType=function(type){ compute(); };
@@ -2622,33 +2609,16 @@ function parseRwyHdg(rwy){ if(!rwy)return null; const m=String(rwy).match(/^(\d{
 function windComp(wd,ws,rh){ if(wd===null||isNaN(wd)||ws===null||isNaN(ws)||rh===null)return null; let a=(wd-rh)*Math.PI/180; const al=ws*Math.cos(a); return al>=0?{hw:Math.round(al),tw:0}:{hw:0,tw:Math.round(-al)}; }
 function recomputeWind(){ if(lastWind.wdir===null||lastWind.wspd===null)return; const c=windComp(lastWind.wdir,lastWind.wspd,parseRwyHdg($('L_rwy').value)); if(c){ setInput('J13',c.hw); $('L_hw').value=c.hw; setInput('J15',c.tw); $('L_tw').value=c.tw; } }
 
-function setupMetar(){
-  const btn=$('L_importMetar'),status=$('L_metarStatus');
-  if(!btn)return;
-  btn.onclick=async()=>{
-    const icao=(($('L_icao').value)||'').trim().toUpperCase();
-    if(icao.length!==4){ status.style.display='block'; status.style.color='var(--amber)'; status.textContent='⚠ Enter a valid 4-letter ICAO code first.'; return; }
-    status.style.display='block'; status.style.color='var(--cyan)'; status.textContent='Fetching METAR for '+icao+'…';
-    try{
-      if(!window.__callClaude) throw new Error('API not ready');
-      const data=await window.__callClaude({model:'claude-sonnet-4-6',max_tokens:1000,messages:[{role:'user',content:'Fetch the latest METAR for airport ICAO '+icao+' and return ONLY JSON, no markdown. Fields: {"oat":<C int>,"qnh":<hPa int>,"elev":<ft int or null>,"wdir":<deg int or null>,"wspd":<kt int>,"raw":"<raw>"}. If unavailable use null.'}],tools:[{type:'web_search_20250305',name:'web_search'}]});
-      let txt=(data.content||[]).map(c=>c.text||'').join('').replace(/```json|```/g,'').trim();
-      const jm=txt.match(/\{[\s\S]*\}/); if(!jm)throw new Error('no json');
-      const m=JSON.parse(jm[0]);
-      const oat=(m.oat!=null&&!isNaN(parseFloat(m.oat)))?Math.round(parseFloat(m.oat)):null;
-      const qnh=(m.qnh!=null&&!isNaN(parseFloat(m.qnh)))?Math.round(parseFloat(m.qnh)):null;
-      const wdir=(m.wdir!=null&&!isNaN(parseFloat(m.wdir)))?parseFloat(m.wdir):null;
-      const wspd=(m.wspd!=null&&!isNaN(parseFloat(m.wspd)))?parseFloat(m.wspd):null;
-      lastWind={wdir,wspd};
-      if(oat!==null){ setInput('I13',oat); $('L_oat').value=oat; }
-      if(qnh!==null){ setInput('I15',qnh); $('L_qnh').value=qnh; }
-      if(m.elev!=null&&!isNaN(parseFloat(m.elev))){ const ft=Math.round(parseFloat(m.elev)); setInput('I17',ft); $('L_elev').value=ft; }
-      const c=windComp(wdir,wspd,parseRwyHdg($('L_rwy').value)); let wm='';
-      if(c){ setInput('J13',c.hw); $('L_hw').value=c.hw; setInput('J15',c.tw); $('L_tw').value=c.tw; wm=' HW '+c.hw+'/TW '+c.tw+'.'; }
-      status.style.color='var(--green)'; status.textContent='✓ '+icao+' loaded. OAT '+(oat!==null?oat:'—')+'°C, QNH '+(qnh!==null?qnh:'—')+'.'+wm;
-    }catch(err){ status.style.color='var(--amber)'; status.textContent='⚠ METAR import failed: '+(err&&err.message?err.message:'unknown')+'. Enter manually.'; }
-  };
-}
+function setupMetar(){ const btn=$('L_importMetar'); if(btn) btn.onclick=()=>window.__wxLoad(['ldg']); }   /* v95: free weather */
+window.__landingSetWx=function(o){
+  if(o.wspd!=null) lastWind={wdir:o.wdir==null?null:o.wdir,wspd:o.wspd};
+  if(o.oat!=null){ setInput('I13',o.oat); $('L_oat').value=o.oat; }
+  if(o.qnh!=null){ setInput('I15',o.qnh); $('L_qnh').value=o.qnh; }
+  if(o.elev!=null){ setInput('I17',o.elev); $('L_elev').value=o.elev; }
+  let c=(o.wspd!=null&&o.wdir!=null)?windComp(o.wdir,o.wspd,parseRwyHdg($('L_rwy').value)):null;
+  if(!c&&o.wspd!=null) c={hw:0,tw:o.wspd};   /* VRB: all tailwind, conservative */
+  if(c){ setInput('J13',c.hw); $('L_hw').value=c.hw; setInput('J15',c.tw); $('L_tw').value=c.tw; }
+};
 
 window.__landingReceive=function(d){
   if(!d)return;
@@ -3063,12 +3033,14 @@ window.__dfReset=function(){
 };
 window.__divFuelSetAcType=function(){ compute(); render200LR_holding(); if(window.__renderShortTripFuel) window.__renderShortTripFuel(); };
 window.__openLiveHolding=function(){ if(window.openLiveHolding) window.openLiveHolding(); };
-window.__divFuelSetFob=function(t){
-  if(typeof t!=='number'||isNaN(t))return;
+window.__divFuelSetFob=function(tn){
+  if(typeof tn!=='number'||isNaN(tn))return;
+  /* v95: with a holding point read from the OFP, fuel at the HP = fuel on arrival + HP → Dest */
+  if(window.__flight&&window.__flight.hp) tn+=v('DF_hpf');
   const el=$('DF_fob');
   if(el&&document.activeElement!==el){
     if(el.value===''||el.value==null){
-      el.value=Math.round(t*10)/10; compute(); render200LR_holding(); if(window.__persistSave) window.__persistSave();
+      el.value=Math.round(tn*10)/10; compute(); render200LR_holding(); if(window.__persistSave) window.__persistSave();
     }
   }
 };
@@ -3645,7 +3617,7 @@ window.__holdLookup=function(tab,wt,pa){
 /* ============================================================
    PWA SERVICE WORKER
    ============================================================ */
-if('serviceWorker' in navigator){
+if('serviceWorker' in navigator&&window.top===window){   /* not when shown inside Approach Brief */
   /* Register sw.js (separate file on GitHub Pages).
      This is the ONLY approach that survives browser restart offline.
      blob: URL service workers die when the tab closes — sw.js does not. */
@@ -4365,9 +4337,239 @@ window.reopenOverlay = reopenOverlay;
 
 
 <script>
+/* ============================================================
+   v95: FLIGHT LINK — planning only
+   - reads times, STAR, holding point and TAF from the full OFP text (offline)
+   - free weather: METAR/TAF + model forecast at ETD/ETA through our own server function
+   - landing distance (QRH, normal configuration): only when the page that hosts the
+     app supplies the tables (Approach Brief, after sign-in). Never stored in this file.
+   ============================================================ */
+(function(){
+  const WX_URL='https://gfebnjxqhkabdkgddkny.supabase.co/functions/v1/wx';
+  const $=id=>document.getElementById(id);
+  const F=window.__flight={};                       /* current flight */
+  const p2=n=>String(n).padStart(2,'0');
+  const zt=ms=>{ const d=new Date(ms); return p2(d.getUTCDate())+'/'+p2(d.getUTCHours())+p2(d.getUTCMinutes())+'Z'; };
+  const save=()=>{ try{ localStorage.setItem('perf777_flight',JSON.stringify(F)); }catch(e){} };
+
+  let ELEV={}; try{ ELEV=JSON.parse(localStorage.getItem('perf777_elev')||'{}'); }catch(e){}   /* elevations already seen: also work offline */
+
+  /* ---- OFP: times, STAR, holding point, TAF/METAR ---- */
+  function parseFlight(lines,r){
+    const o={flight:r.flight,dep:r.dep,dest:r.dest,depRwy:r.depRwy,destRwy:r.destRwy,taf:{},metar:{}};
+    const L=lines.filter(l=>!/^Page \d+ of/.test(l)&&!/OFP:\d+\/\d+\/\d+$/.test(l));
+    let m,i,trip=null,taxi=null;
+    const hm=s=>parseInt(s.slice(0,2),10)*60+parseInt(s.slice(2),10);
+    for(i=0;i<L.length;i++){
+      if(o.etd==null&&(m=L[i].match(/^VALID:\s*(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\s*-\s*\d{10}\b.*ETD/))) o.etd=Date.UTC(2000+ +m[1],+m[2]-1,+m[3],+m[4],+m[5]);
+      if(trip==null&&(m=L[i].match(/^TRIP\s+[A-Z]{4}\s+\d+\s+(\d{4})\b/))) trip=hm(m[1]);
+      if(taxi==null&&(m=L[i].match(/^TAXI\s+\d+\s+(\d{4})\b/))) taxi=hm(m[1]);
+    }
+    if(o.etd!=null&&trip!=null) o.eta=o.etd+(trip+(taxi||0))*60000;
+    /* last leg: "<WPT> ... REM" / "<STAR> trk dist wind time" / "<DEST>/<RWY> ... REM" (before the alternate route) */
+    const end=L.findIndex(l=>/ROUTE TO DESTINATION ALTERNATE/.test(l));
+    const N=end<0?L.length:end;
+    for(i=N-1;i>1;i--){
+      if(new RegExp('^'+r.dest+'\\/\\d{2}[LRC]?\\s.*\\s(\\d+\\.\\d)$').test(L[i])){
+        const rem=parseFloat(L[i].match(/(\d+\.\d)$/)[1]);
+        let k=i-1; while(k>0&&!L[k]) k--;
+        const st=L[k].match(/^([A-Z]{2,5}\d[A-Z])\s+(?:\d{3}\s+)?(\d{3})\s/);
+        if(st){
+          let j=k-1; while(j>0&&!/^[A-Z]{3,5}\s.*\s\d+\.\d$/.test(L[j])) j--;
+          const w=L[j]&&L[j].match(/^([A-Z]{3,5})\s.*\s(\d+\.\d)$/);
+          if(w&&w[1]!=='TOD'){ o.star=st[1]; o.hp=w[1]; o.hpDist=parseInt(st[2],10); o.hpToDest=Math.round((parseFloat(w[2])-rem)*10)/10; }
+        }
+        break;
+      }
+    }
+    /* weather printed in the OFP */
+    for(i=0;i<L.length;i++){
+      m=L[i].match(/^([A-Z]{4})\/[A-Z]{3}\s/); if(!m) continue;
+      for(let j=i+1;j<Math.min(L.length,i+4);j++){
+        const t=L[j].match(/^(SA|FT)\s+(\d{6}.*)$/); if(!t){ if(/^[A-Z]{4}\/[A-Z]{3}\s/.test(L[j])) break; continue; }
+        let s=t[2],k=j; while(!/=/.test(s)&&k+1<L.length&&k<j+14){ k++; s+=' '+L[k]; }
+        s=s.split('=')[0]; const T=t[1]==='FT'?o.taf:o.metar; if(!T[m[1]]) T[m[1]]=s; j=k;
+        if(t[1]==='SA'&&k+1<L.length&&/^FT\s/.test(L[k+1])) j=k;
+      }
+    }
+    return o;
+  }
+
+  /* ---- TAF at a given time ---- */
+  function cond(s){
+    const c={}; let m;
+    if((m=s.match(/\b(\d{3}|VRB)(\d{2,3})(?:G(\d{2,3}))?(KT|MPS)\b/))){ const k=m[4]==='MPS'?1.944:1; c.wdir=m[1]==='VRB'?null:+m[1]; c.vrb=m[1]==='VRB'; c.wspd=Math.round(+m[2]*k); c.gust=m[3]?Math.round(+m[3]*k):null; }
+    const wx=(s.match(/(?:^|\s)((?:\+|-|VC)?(?:TS|SH|FZ|BL|DR|MI|BC|PR)?(?:DZ|RA|SN|SG|PL|GR|GS|BR|FG|FU|VA|DU|SA|HZ|SQ|FC|SS|DS|TS))+(?=\s|$)/g)||[]).map(x=>x.trim()); c.wx=wx;
+    if((m=s.match(/\b(?:P|M)?(\d+(?:\/\d+)?(?:\s\d\/\d)?)SM\b/))) c.vis=m[0]; else if(/CAVOK/.test(s)) c.vis='CAVOK'; else if((m=s.match(/\s(\d{4})(?=\s|$)/))) c.vis=m[1];
+    c.cig=(s.match(/\b(BKN|OVC|VV)\d{3}(CB|TCU)?/g)||[]).join(' '); c.cb=/CB|TCU/.test(s);
+    return c;
+  }
+  function tafAt(raw,ms){
+    if(!raw||!ms) return null;
+    const t=raw.replace(/\s+/g,' ').replace(/=.*$/,'').trim();
+    const v=t.match(/\b(\d{2})(\d{2})\/(\d{2})(\d{2})\b/); if(!v) return null;
+    const at=(d,h,mi)=>{ let best=null; const b=new Date(ms); for(let k=-1;k<=1;k++){ const x=Date.UTC(b.getUTCFullYear(),b.getUTCMonth()+k,d,h,mi||0); if(new Date(x-(h===24?1:0)).getUTCDate()!==d) continue; if(best==null||Math.abs(x-ms)<Math.abs(best-ms)) best=x; } return best; };
+    const from=at(+v[1],+v[2]),to=at(+v[3],+v[4]);
+    const out={from,to,valid:ms>=from&&ms<=to,tempo:[]};
+    const parts=t.split(/\s(?=FM\d{6}\b|BECMG\b|PROB\d{2}\b|(?<!PROB\d{2} )TEMPO\b|TX\d|TXM?\d)/);
+    let cur=Object.assign({},cond(parts[0]));
+    parts.slice(1).forEach(p=>{
+      let m;
+      if((m=p.match(/^FM(\d{2})(\d{2})(\d{2})/))){ if(ms>=at(+m[1],+m[2],+m[3])) cur=cond(p); }
+      else if((m=p.match(/^BECMG (\d{2})(\d{2})\/(\d{2})(\d{2})/))){ if(ms>=at(+m[1],+m[2])){ const c=cond(p); if(c.wspd!=null){cur.wdir=c.wdir;cur.vrb=c.vrb;cur.wspd=c.wspd;cur.gust=c.gust;} if(c.vis)cur.vis=c.vis; if(c.wx.length)cur.wx=c.wx; if(c.cig)cur.cig=c.cig; cur.cb=cur.cb||c.cb; } }
+      else if((m=p.match(/^(PROB\d{2}(?: TEMPO)?|TEMPO) (\d{2})(\d{2})\/(\d{2})(\d{2})/))){ if(ms>=at(+m[2],+m[3])&&ms<=at(+m[4],+m[5])) out.tempo.push(p.replace(/ \d{4}\/\d{4}/,'')); }
+    });
+    out.tx=[]; (t.match(/T[XN]M?\d{2}\/\d{4}Z/g)||[]).forEach(x=>{ const q=x.match(/T([XN])(M?)(\d{2})\/(\d{2})(\d{2})/); out.tx.push({k:q[1],t:(q[2]?-1:1)*+q[3],at:at(+q[4],+q[5])}); });
+    return Object.assign(out,cur);
+  }
+  window.__tafAt=tafAt;
+
+  /* ---- server weather (free) ---- */
+  async function fetchWx(icaos,times){
+    const r=await fetch(WX_URL+'?ids='+icaos.join(',')+'&t='+times.join(','));
+    if(!r.ok) throw new Error('weather server '+r.status);
+    return r.json();
+  }
+  /* one airport at one time -> {oat,qnh,elev,wdir,wspd,gust,src[]} */
+  function blend(icao,ms,W){
+    const w=(W&&W[icao])||{}; const now=Date.now(); const src=[]; const o={wdir:null,wspd:null,oat:null,qnh:null,elev:w.elevFt!=null?w.elevFt:(ELEV[icao]!=null?ELEV[icao]:null)};
+    if(w.elevFt!=null&&ELEV[icao]!==w.elevFt){ ELEV[icao]=w.elevFt; try{ localStorage.setItem('perf777_elev',JSON.stringify(ELEV)); }catch(e){} }
+    const near=!ms||ms-now<75*60000;                       /* within 75 min: actual weather */
+    const M=w.metar||null, taf=w.taf||(F.taf&&F.taf[icao])||null;
+    if(near&&M){ o.wdir=M.wdir; o.wspd=M.wspd; o.gust=M.gust; o.oat=M.temp; o.qnh=M.qnh; src.push('METAR '+(M.raw||'').replace(/^(METAR|SPECI)\s+/,'').slice(0,60)); return Object.assign(o,{src}); }
+    const T=tafAt(taf,ms);
+    if(T&&T.valid&&T.wspd!=null){ o.wdir=T.wdir; o.wspd=T.wspd; o.gust=T.gust; o.taf=T; src.push('TAF'+(w.taf?'':' (OFP)')+' wind'); }
+    const f=w.fcst||null;                                     /* model at that hour */
+    if(f){
+      if(f.temp!=null){ o.oat=Math.round(f.temp); src.push('model temp'); }
+      if(o.wspd==null&&f.wspd!=null){ o.wdir=Math.round(f.wdir/10)*10; o.wspd=Math.round(f.wspd); o.gust=f.gust!=null?Math.round(f.gust):null; src.push('model wind (no TAF at that time)'); }
+      if(M&&M.qnh!=null&&f.pmsl!=null&&f.pmslNow!=null){ o.qnh=Math.round(M.qnh+f.pmsl-f.pmslNow); src.push('QNH = METAR + model trend'); }
+    }
+    if(o.oat==null&&T){ const x=T.tx.filter(q=>q.k==='X').sort((a,b)=>Math.abs(a.at-ms)-Math.abs(b.at-ms))[0]; if(x){ o.oat=x.t; src.push('TAF max temp'); } }
+    if(o.qnh==null&&M&&M.qnh!=null){ o.qnh=M.qnh; src.push('QNH from METAR'); }
+    if(o.qnh==null&&F.metar&&F.metar[icao]){ const q=F.metar[icao].match(/\b([QA])(\d{4})\b/); if(q){ o.qnh=q[1]==='Q'?+q[2]:Math.round(+q[2]/100*33.8639); src.push('QNH from OFP METAR'); } }
+    if(T&&!T.valid) src.push('⚠ TAF does not cover '+zt(ms));
+    return Object.assign(o,{src});
+  }
+  function say(id,c,t){ const s=$(id); if(s){ s.style.display='block'; s.style.color=c; s.textContent=t; } }
+  function put(side,icao,o,ms){
+    const id=side==='ldg'?'L_metarStatus':'metarStatus', P=side==='ldg'?'L_':'cfg_';
+    const fn=side==='ldg'?window.__landingSetWx:window.__takeoffSetWx;
+    if(o.wspd==null&&o.oat==null&&o.qnh==null&&o.elev==null){ say(id,'var(--amber)','⚠ No weather for '+icao+'. Enter manually.'); return false; }
+    fn(o);
+    const val=k=>(($(P+k)||{}).value)||'—';
+    const w=o.wspd!=null?(o.wdir==null?'VRB':String(o.wdir).padStart(3,'0'))+'/'+p2(o.wspd)+(o.gust?'G'+o.gust:''):'—';
+    const T=o.taf; const extra=T?[T.vis,(T.wx||[]).join(' '),T.cig].filter(Boolean).join(' ')+(T.tempo.length?' · '+T.tempo.join(' · '):'')+(T.tx.length?' · '+T.tx.map(x=>'T'+x.k+' '+x.t+'° at '+zt(x.at)).join(', '):''):'';
+    const miss=[o.wspd==null&&'wind',o.oat==null&&'temp',o.qnh==null&&'QNH',o.elev==null&&'elevation'].filter(Boolean);
+    const txt=icao+(ms?' at '+zt(ms):'')+' · '+w+' · HW '+val('hw')+' / TW '+val('tw')+' · '+(o.oat==null?'—':o.oat)+'°C · Q'+(o.qnh==null?'—':o.qnh)+(extra?' · '+extra:'');
+    if(side==='ldg'){ F.wxTxt=txt; F.wxSrc=o.src.join(' + '); F.wxAt=Date.now(); }
+    say(id,miss.length||o.src.some(s=>/⚠/.test(s))?'var(--amber)':'var(--green)',(miss.length?'⚠ ':'✓ ')+txt+' ['+o.src.join(' + ')+']'+(miss.length?' · check by hand: '+miss.join(', '):'')+' · planning only');
+    save(); if(window.__persistSave) window.__persistSave(); return true;
+  }
+  window.__wxLoad=async function(sides){
+    const S=(sides||['to','ldg']).map(s=>({s,icao:((($(s==='ldg'?'L_icao':'cfg_icao'))||{}).value||'').trim().toUpperCase()})).filter(x=>/^[A-Z]{4}$/.test(x.icao));
+    if(!S.length){ (sides||['ldg']).forEach(s=>say(s==='ldg'?'L_metarStatus':'metarStatus','var(--amber)','⚠ Enter a valid 4-letter ICAO code first.')); return; }
+    S.forEach(x=>{ x.ms=x.s==='ldg'?(x.icao===F.dest&&F.eta>Date.now()?F.eta:0):(x.icao===F.dep&&F.etd>Date.now()?F.etd:0); say(x.s==='ldg'?'L_metarStatus':'metarStatus','var(--cyan)','Loading weather for '+x.icao+'…'); });
+    let W=null,err=null; try{ W=await fetchWx(S.map(x=>x.icao),S.map(x=>x.ms||Date.now())); }catch(e){ err=e; }
+    S.forEach(x=>{ const o=blend(x.icao,x.ms,W); if(err) o.src.push('offline: OFP weather only'); put(x.s,x.icao,o,x.ms); });
+    renderLdg();
+  };
+
+  /* ---- called at the end of every OFP import ---- */
+  window.__flightFromOfp=async function(lines,r){
+    const o=parseFlight(lines,r);
+    Object.keys(F).forEach(k=>delete F[k]); Object.assign(F,o,{ac:window.__acVariant||r.ac,elw:r.ELW,mlw:r.MLW}); save();
+    const set=(id,v)=>{ const e=$(id); if(e&&v!=null){ e.value=v; if(typeof e.onchange==='function') e.onchange({target:e}); } };
+    ['L_oat','L_qnh','L_elev','L_hw','L_tw','cfg_oat','cfg_qnh','cfg_elev','cfg_hw','cfg_tw'].forEach(id=>set(id,''));   /* never keep the weather of another airport */
+    ['DF_hpn','DF_hpf','DF_h2a1','DF_h2a2'].forEach(id=>set(id,''));   /* never keep the holding point of another flight */
+    if(o.hp){
+      set('DF_hpn',o.hp); set('DF_hpf',o.hpToDest.toFixed(1));
+      const arr=parseFloat(($('L_onarr')||{}).value); if(!isNaN(arr)) set('DF_fob',(arr+o.hpToDest).toFixed(1));
+      const st=$('DF_ofpStatus'); if(st) st.textContent+=' Holding point '+o.hp+' = start of '+o.star+' ('+o.hpDist+' NM to go). If the STAR chart has a published hold, change name and HP → Dest fuel. HP → Dest fuel from the OFP already includes the approach.';
+    }
+    renderLdg(); if(window.__persistSave) window.__persistSave();
+    await window.__wxLoad(['to','ldg']);
+    window.dispatchEvent(new Event('perf-flight'));
+  };
+
+  /* ---- landing distance (QRH) ---- */
+  let LT=null, RW=null;                    /* tables; runway library {ICAO:{RWY:{lda,ex:[[exit,m,foldMax]]}}} */
+  const st={cond:'Dry Runway',flap:'30',rev:'2',lda:''};
+  try{ Object.assign(st,JSON.parse(localStorage.getItem('perf777_ldgdist')||'{}')); }catch(e){}
+  const ABS=[['AB1','AB 1'],['AB2','AB 2'],['AB3','AB 3'],['AB4','AB 4'],['ABMAX','AB MAX'],['MM','MAX MAN']];
+  const num=id=>{ const v=parseFloat((($(id)||{}).value)); return isNaN(v)?null:v; };
+  function dist(row,ref,q){
+    const [d,wA,wB,al,wH,wT,,,tA,tB,vr,r1,r0]=row; let x=d;
+    const dw=(q.lw-ref)/5; x+=dw>=0?dw*wA:-dw*wB;
+    x+=Math.max(0,q.pa)/1000*al;
+    x+=q.hw/10*wH+q.tw/10*wT;
+    const isa=q.oat-(15-1.98*q.pa/1000); x+=isa>=0?isa/10*tA:-isa/10*tB;
+    x+=q.add/5*vr; if(q.rev==='1') x+=r1; if(q.rev==='0') x+=r0;
+    if(q.ac==='777F'&&q.lw<154.5) x+=135;
+    return Math.ceil(x/5)*5;
+  }
+  function calc(){
+    if(!LT) return null;
+    const ac=window.__currentAcType||'300ER', T=LT[ac]&&LT[ac][st.flap]; if(!T) return null;
+    const lw=num('L_alw'),oat=num('L_oat'),elev=num('L_elev'),qnh=num('L_qnh'); 
+    const miss=[lw==null&&'landing weight',oat==null&&'temperature',elev==null&&'elevation'].filter(Boolean); if(miss.length) return {miss};
+    const q={ac,lw,oat,pa:elev+(1013-(qnh||1013))*27,hw:num('L_hw')||0,tw:num('L_tw')||0,add:Math.max(5,num('L_spd')||0),rev:st.rev};
+    const icao=(($('L_icao')||{}).value||'').toUpperCase(),rwy=(($('L_rwy')||{}).value||'').toUpperCase();
+    const R=RW&&RW[icao]&&RW[icao][rwy]; const lda=R?R.lda:(parseFloat(st.lda)||null);
+    const ex=R?R.ex.slice().sort((a,b)=>a[1]-b[1]):[];
+    const rows=ABS.map(([k,n])=>{ const d=dist(T.c[st.cond][k],T.ref,q); const e=ex.find(x=>d<=x[2]); return {k,n,d,m:lda?lda-d:null,ex:e?e[0]:null}; });
+    /* lowest autobrake that stops before each exit */
+    const best=ex.map(x=>{ const b=rows.slice(0,5).find(z=>z.d<=x[2]); return {n:x[0],m:x[1],max:x[2],ab:b?b.n:null}; });
+    return {q,lda,rows,best,icao,rwy};
+  }
+  window.__ldgCalc=calc;
+  function card(){
+    let c=$('L_ldgdist'); if(c) return c;
+    const sp=$('L_speeds'); if(!sp) return null; c=document.createElement('div'); c.id='L_ldgdist'; c.className='card cardwide';
+    sp.closest('.card').after(c); return c;
+  }
+  function renderLdg(){
+    if(!LT) return; const c=card(); if(!c) return;
+    const sel=(k,o)=>'<select data-ld="'+k+'" style="width:auto;font-size:11px;padding:6px 8px;margin:0 6px 6px 0">'+o.map(x=>'<option value="'+x[0]+'"'+(String(st[k])===x[0]?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>';
+    const R=calc(); let h='<h2>Landing distance · QRH · planning</h2><div style="padding:8px 12px 2px">'
+      +sel('cond',['Dry Runway','Good','Good To Medium','Medium','Medium To Poor','Poor'].map(x=>[x,x.replace(' Runway','').toUpperCase()]))+sel('flap',[['30','FLAPS 30'],['25','FLAPS 25'],['20','FLAPS 20']])+sel('rev',[['2','2 REV'],['1','1 REV'],['0','NO REV']]);
+    if(R&&!R.miss&&!(RW&&RW[R.icao]&&RW[R.icao][R.rwy])) h+='<span style="font-size:11px;color:var(--dim)">LDA m <input data-ld="lda" type="text" inputmode="numeric" value="'+st.lda+'" style="width:80px"></span>';
+    h+='</div>';
+    if(!R||R.miss) h+='<div style="padding:8px 14px;color:var(--amber);font-size:12px">Missing: '+((R&&R.miss)||['table for this aircraft']).join(', ')+'</div>';
+    else{
+      h+='<table style="width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums"><tr style="font-size:9.5px;color:var(--dim);text-align:left"><th style="padding:4px 14px">BRAKE</th><th>DISTANCE x1.15</th><th>'+(R.lda?'MARGIN / LDA '+R.lda:'MARGIN')+'</th><th>FIRST EXIT</th></tr>'
+        +R.rows.map(z=>'<tr style="border-top:1px solid var(--line)"><td style="padding:7px 14px;font-weight:700">'+z.n+'</td><td class="v '+(z.m!=null&&z.m<0?'red':'green')+'" style="font-size:18px">'+z.d+' m</td><td'+(z.m!=null&&z.m<0?' style="color:var(--red)"':'')+'>'+(z.m==null?'—':z.m+' m')+'</td><td style="font-weight:700">'+(z.ex||'—')+'</td></tr>').join('')+'</table>';
+      if(R.best.length) h+='<div style="padding:9px 14px;font-size:12.5px;border-top:1px solid var(--line)"><b>Lowest autobrake for each exit:</b> '+R.best.map(b=>b.n+' ('+b.m+' m) '+(b.ab?'<b>'+b.ab+'</b>':'none')).join(' · ')+'</div>';
+      const q=R.q; h+='<div style="padding:6px 14px 10px;font-size:10px;color:var(--dim);line-height:1.5">QRH advisory data, already increased by 15% (same basis as FOLD). '+q.lw+' t · PA '+Math.round(q.pa)+' ft · '+q.oat+'°C · HW '+q.hw+' / TW '+q.tw+' · VREF+'+q.add+' · auto speedbrakes · no slope. Autoland and manual speedbrakes not included. In flight use the OPT.</div>';
+    }
+    c.innerHTML=h;
+    c.querySelectorAll('[data-ld]').forEach(e=>{ e.onchange=()=>{ st[e.getAttribute('data-ld')]=e.value; try{ localStorage.setItem('perf777_ldgdist',JSON.stringify(st)); }catch(x){} renderLdg(); }; });
+  }
+  window.__ldgTables=function(t,rw){ if(t) LT=t; if(rw) RW=rw; renderLdg(); };
+  document.addEventListener('change',e=>{ if(e.target&&/^L_/.test(e.target.id||'')) setTimeout(renderLdg,0); });
+  ['setAcType'].forEach(n=>{ const f=window[n]; if(f) window[n]=function(){ const r=f.apply(this,arguments); renderLdg(); return r; }; });
+
+  /* one line for the brief */
+  window.__perfBriefLine=function(){
+    const R=calc(), a=[]; const lw=num('L_alw'); const V=(()=>{ const m=($('L_speeds')||{}).textContent||''; const x=m.match(/(?:F30|VREF 30)\s*(\d{3})/); return x?x[1]:null; })();
+    a.push('PLANNING (QRH, forecast weather)');
+    a.push('F'+st.flap+' · LW **'+(lw==null?'___':lw+' t')+'**'+(F.mlw?' (MLW '+(F.mlw/1000).toFixed(1)+')':'')+' · Vref30 **'+(V||'___')+'**');
+    if(R&&!R.miss){
+      a.push(R.rwy+' '+st.cond.replace(' Runway','').toLowerCase()+(R.lda?', LDA '+R.lda+' m':'')+': '+R.rows.slice(1,4).map(z=>z.n.replace(' ','')+' **'+z.d+' m**'+(z.m!=null?' (margin '+z.m+')':'')).join(', '));
+      if(R.best.length) a.push('Lowest autobrake for exit: '+R.best.map(b=>b.n+' '+(b.ab?b.ab.replace(' ',''):'none')).join(', '));
+    }
+    if(F.wxTxt) a.push(F.wxTxt.replace(/ · T[XN].*$/,''));
+    return a.join(' · ')+'. OPT before landing.';
+  };
+  try{ const s=JSON.parse(localStorage.getItem('perf777_flight')||'null'); if(s) Object.assign(F,s); }catch(e){}
+  const b1=$('importMetar'),b2=$('L_importMetar'); if(b1) b1.textContent='🌦 WEATHER'; if(b2) b2.textContent='🌦 WEATHER';
+})();
+</script>
+
+<script>
 /* v92: SEND — plain-text export of Perf 777 data (for Approach Brief). Read-only: never changes any input. */
 (function(){
-  const VER='v94';
+  const VER='v95';
   const clean=t=>String(t==null?'':t).replace(/\s+/g,' ').trim();
   const hidden=el=>{ for(let e=el;e&&e!==document.body;e=e.parentElement){ if(e.style&&e.style.display==='none' && !(e.classList&&e.classList.contains('module'))) return true; } return false; };
   function labText(l){ if(!l) return ''; const c=l.cloneNode(true); c.querySelectorAll('button').forEach(b=>b.remove()); return clean(c.textContent); }
