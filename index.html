@@ -4512,6 +4512,7 @@ window.reopenOverlay = reopenOverlay;
     let W=null,err=null; try{ W=await fetchWx(S.map(x=>x.icao),S.map(x=>x.ms||Date.now())); }catch(e){ err=e; }
     S.forEach(x=>{ const o=blend(x.icao,x.ms,W); if(err) o.src.push('offline: OFP weather only'); put(x.s,x.icao,o,x.ms); });
     renderLdg();
+    const fr=$('DF_frsv'); if(fr&&fr.onchange) fr.onchange({target:fr});   /* holding flow uses the new elevation */
   };
 
   /* ---- called at the end of every OFP import ---- */
