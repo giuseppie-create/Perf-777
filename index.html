@@ -4035,6 +4035,13 @@ window.reopenOverlay = reopenOverlay;
   document.addEventListener('change',e=>{ const id=(e.target||{}).id||''; if(/^L_/.test(id)) setTimeout(()=>{ if(id==='L_icao'||id==='L_rwy') applyChart(); renderLdg(); },0); if(/^[LI]_/.test(id)) setTimeout(ilsTable,0); });
   ['setAcType'].forEach(n=>{ const f=window[n]; if(f) window[n]=function(){ const r=f.apply(this,arguments); renderLdg(); return r; }; });
 
+  /* numbers for the brief: tiles and G/S table */
+  window.__perfNumbers=function(){
+    const C=chart(),t=num('L_oat'),z=num('L_elev'),o={lw:num('L_alw'),oat:t}; const s=window.__landingAppSpd&&window.__landingAppSpd(),g=window.__landingAppGS&&window.__landingAppGS();
+    const m=(($('L_speeds')||{}).textContent||'').match(/(?:F30|VREF 30)\s*(\d{3})/); if(m) o.vref=+m[1]; o.app=s; o.gs=g; const gp=num('I_gp')||(C&&C.gp)||3; if(g) o.rod=Math.round(g*101.27*Math.tan(gp*Math.PI/180)/10)*10;
+    if(C&&C.chk&&t!=null&&z!=null){ const f=1-0.004*(t-(15-z*0.00198)),gi=num('I_gpint'); o.chk=C.chk.map(k=>[k[0],Math.round((z+(k[1]-z)*f)/10)*10]); if(gi&&C.gpd) o.gpd=(C.gpd+(gi-(C.gpint||gi))/(gp*106.1)+(gi-(z+(gi-z)*f))/(gp*106.1)).toFixed(1); }
+    return o;
+  };
   /* one line for the brief */
   window.__perfBriefLine=function(){
     const R=calc(), a=[]; const lw=num('L_alw'); const V=(()=>{ const m=($('L_speeds')||{}).textContent||''; const x=m.match(/(?:F30|VREF 30)\s*(\d{3})/); return x?x[1]:null; })();
